@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Rounded square background -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M20,4 L88,4 A16,16 0 0 1 104,20 L104,88 A16,16 0 0 1 88,104 L20,104 A16,16 0 0 1 4,88 L4,20 A16,16 0 0 1 20,4 Z" />
+    <!-- Subtle inner border -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1E3A8A"
+        android:strokeWidth="3"
+        android:pathData="M20,7 L88,7 A13,13 0 0 1 101,20 L101,88 A13,13 0 0 1 88,101 L20,101 A13,13 0 0 1 7,88 L7,20 A13,13 0 0 1 20,7 Z" />
+    <!-- TV body -->
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="4"
+        android:pathData="M26,28 L82,28 A6,6 0 0 1 88,34 L88,68 A6,6 0 0 1 82,74 L26,74 A6,6 0 0 1 20,68 L20,34 A6,6 0 0 1 26,28 Z" />
+    <!-- Play triangle -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M47,40 L67,51 L47,62 Z" />
+    <!-- TV stand -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M49,74h10v6h-10z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M36,80h36v4h-36z" />
+</vector>
