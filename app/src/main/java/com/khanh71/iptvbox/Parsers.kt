@@ -63,7 +63,7 @@ object Parsers {
 
     fun mergePlaylists(primary: List<Channel>, secondary: List<Channel>): List<Channel> {
         val map = LinkedHashMap<String, Channel>()
-        fun keyOf(ch: Channel) = ch.name.lowercase(Locale.ROOT).replace(Regex("\s+"), " ").trim()
+        fun keyOf(ch: Channel) = ch.name.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
 
         for (ch in primary) {
             val k = keyOf(ch)
