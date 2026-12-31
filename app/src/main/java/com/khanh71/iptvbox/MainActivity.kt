@@ -3,9 +3,12 @@ package com.khanh71.iptvbox
 import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.view.KeyEvent
@@ -61,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var osdNow: TextView
     private lateinit var tvChannelHeader: TextView
     private lateinit var tvEpgHeader: TextView
+    private lateinit var btnToggleFavorite: Button
     private lateinit var progressBar: ProgressBar
 
     private lateinit var rvGroups: RecyclerView
@@ -84,6 +88,7 @@ class MainActivity : AppCompatActivity() {
     private var panelState = PanelState.NONE
     private val favorites = mutableSetOf<String>()
     private var pendingVoiceQuery: String? = null
+    private var isLaunchingInternalIntent = false
 
     private val voiceLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -126,9 +131,13 @@ class MainActivity : AppCompatActivity() {
     private fun extractVoiceIntent(intent: Intent?) {
         if (intent == null) return
         val query = when (intent.action) {
-            Intent.ACTION_SEARCH, "com.google.android.gms.actions.SEARCH_ACTION" ->
+            Intent.ACTION_SEARCH,
+            "com.google.android.gms.actions.SEARCH_ACTION",
+            MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH ->
                 intent.getStringExtra(SearchManager.QUERY)
+                    ?: intent.getStringExtra(MediaStore.EXTRA_MEDIA_TITLE)
                     ?: intent.getStringExtra(RecognizerIntent.EXTRA_PROMPT)
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
             Intent.ACTION_VIEW -> intent.data?.lastPathSegment
                 ?: intent.data?.getQueryParameter("channel")
                 ?: intent.data?.getQueryParameter("q")
@@ -169,6 +178,22 @@ class MainActivity : AppCompatActivity() {
         saveFavs()
         filterChannelsByGroup(currentGroup)
         channelAdapter.notifyDataSetChanged()
+        allChannels.getOrNull(currentIndex)?.let { current ->
+            if (favKey(current) == k) {
+                updateFavoriteButton(current)
+                updateOsdText(current)
+            }
+        }
+    }
+
+    private fun updateFavoriteButton(ch: Channel) {
+        if (favorites.contains(favKey(ch))) {
+            btnToggleFavorite.text = "★ Bỏ khỏi Yêu thích"
+            btnToggleFavorite.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#B45309"))
+        } else {
+            btnToggleFavorite.text = "☆ Thêm vào Yêu thích"
+            btnToggleFavorite.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#0284C7"))
+        }
     }
 
     private fun bindViews() {
@@ -182,11 +207,15 @@ class MainActivity : AppCompatActivity() {
         osdNow = findViewById(R.id.osdNow)
         tvChannelHeader = findViewById(R.id.tvChannelHeader)
         tvEpgHeader = findViewById(R.id.tvEpgHeader)
+        btnToggleFavorite = findViewById(R.id.btnToggleFavorite)
         progressBar = findViewById(R.id.progressBar)
         rvGroups = findViewById(R.id.rvGroups)
         rvChannels = findViewById(R.id.rvChannels)
         rvEpg = findViewById(R.id.rvEpg)
 
+        btnToggleFavorite.setOnClickListener {
+            allChannels.getOrNull(currentIndex)?.let { toggleFavorite(it) }
+        }
         findViewById<Button>(R.id.btnVoice).setOnClickListener { startVoiceSearch() }
         findViewById<Button>(R.id.btnSetDefault).setOnClickListener { openDefaultHomeSettings() }
     }
@@ -357,6 +386,7 @@ class MainActivity : AppCompatActivity() {
     private fun showEpgForCurrent() {
         if (allChannels.isEmpty()) return
         val ch = allChannels[currentIndex]
+        updateFavoriteButton(ch)
         tvEpgHeader.text = "Lịch phát sóng: ${ch.name}"
         val key = ch.tvgId.lowercase()
         val now = System.currentTimeMillis()
@@ -373,7 +403,7 @@ class MainActivity : AppCompatActivity() {
         when (state) {
             PanelState.GROUPS -> rvGroups.requestFocus()
             PanelState.CHANNELS -> rvChannels.requestFocus()
-            PanelState.EPG -> rvEpg.requestFocus()
+            PanelState.EPG -> btnToggleFavorite.requestFocus()
             PanelState.NONE -> Unit
         }
     }
@@ -385,20 +415,44 @@ class MainActivity : AppCompatActivity() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Nói tên kênh bạn muốn mở (ví dụ: HTV7, VTV1...)")
             }
+            isLaunchingInternalIntent = true
             voiceLauncher.launch(intent)
         } catch (_: Exception) {
+            isLaunchingInternalIntent = false
             Toast.makeText(this, "Thiết bị không hỗ trợ tìm kiếm giọng nói", Toast.LENGTH_SHORT).show()
         }
     }
 
+    private fun normalizeVoiceText(raw: String): String {
+        var s = raw.lowercase(Locale.ROOT)
+        val phrases = listOf(
+            "chuyển sang kênh", "mở kênh", "xem kênh", "chuyển kênh", "bật kênh", "tìm kênh",
+            "trên tv box iptv", "bằng tv box iptv", "tv box iptv", "kênh"
+        )
+        for (p in phrases) s = s.replace(p, " ")
+        val digits = mapOf(
+            "không" to "0", "một" to "1", "mốt" to "1", "hai" to "2", "ba" to "3",
+            "bốn" to "4", "tư" to "4", "năm" to "5", "sáu" to "6", "bảy" to "7",
+            "tám" to "8", "chín" to "9"
+        )
+        for ((w, d) in digits) s = s.replace(Regex("\\b$w\\b"), d)
+        return s.replace(Regex("[^\\p{L}\\p{Nd} ]+"), " ").replace(Regex("\\s+"), " ").trim()
+    }
+
     private fun openChannelByVoice(query: String) {
-        val q = query.lowercase(Locale.getDefault())
-            .replace("mở kênh", "")
-            .replace("xem kênh", "")
-            .replace("bật kênh", "")
-            .replace("trên tv box iptv", "")
-            .trim()
-        val idx = allChannels.indexOfFirst { it.name.lowercase(Locale.getDefault()).contains(q) }
+        val q = normalizeVoiceText(query)
+        val qCompact = q.replace(" ", "")
+        if (qCompact.isEmpty()) {
+            Toast.makeText(this, "Không nghe rõ tên kênh", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val idx = allChannels.indexOfFirst { normalizeVoiceText(it.name) == q }
+            .takeIf { it >= 0 }
+            ?: allChannels.indexOfFirst { normalizeVoiceText(it.name).replace(" ", "") == qCompact }
+                .takeIf { it >= 0 }
+            ?: allChannels.indexOfFirst { normalizeVoiceText(it.name).contains(q) }
+                .takeIf { it >= 0 }
+            ?: allChannels.indexOfFirst { normalizeVoiceText(it.name).replace(" ", "").contains(qCompact) }
         if (idx >= 0) {
             currentIndex = idx
             playChannel(allChannels[idx])
@@ -411,8 +465,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun openDefaultHomeSettings() {
         try {
+            isLaunchingInternalIntent = true
             startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
         } catch (_: Exception) {
+            isLaunchingInternalIntent = false
             Toast.makeText(this, "Vào Cài đặt → Ứng dụng mặc định → Màn hình chính để chọn TV Box IPTV", Toast.LENGTH_LONG).show()
         }
     }
@@ -494,10 +550,36 @@ class MainActivity : AppCompatActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    private fun releasePlayerCompletely() {
         uiHandler.removeCallbacks(hideOsdRunnable)
+        player?.stop()
         player?.release()
         player = null
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isLaunchingInternalIntent = false
+        player?.playWhenReady = true
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!isLaunchingInternalIntent) {
+            releasePlayerCompletely()
+            finishAndRemoveTask()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isFinishing) {
+            player?.pause()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        releasePlayerCompletely()
     }
 }
